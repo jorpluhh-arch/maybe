@@ -1,0 +1,152 @@
+-- LocalScript (put in StarterPlayerScripts)
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AccessoryViewerGUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+-- Main frame
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 350, 0, 400)
+mainFrame.Position = UDim2.new(0, 50, 0, 50)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+mainFrame.Active = true
+mainFrame.Draggable = true -- Make moveable
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.BackgroundTransparency = 1
+title.Text = "Accessory Viewer"
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 20
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Parent = mainFrame
+
+-- TextBox for player name
+local nameBox = Instance.new("TextBox")
+nameBox.Size = UDim2.new(1, -20, 0, 30)
+nameBox.Position = UDim2.new(0, 10, 0, 40)
+nameBox.PlaceholderText = "Enter player name"
+nameBox.Text = ""
+nameBox.ClearTextOnFocus = false
+nameBox.Font = Enum.Font.SourceSans
+nameBox.TextSize = 18
+nameBox.TextColor3 = Color3.fromRGB(0,0,0)
+nameBox.BackgroundColor3 = Color3.fromRGB(200,200,200)
+nameBox.Parent = mainFrame
+
+-- Scrolling frame for results
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Size = UDim2.new(1, -20, 1, -100)
+scrollFrame.Position = UDim2.new(0, 10, 0, 60)
+scrollFrame.CanvasSize = UDim2.new(0,0,0,0)
+scrollFrame.ScrollBarThickness = 8
+scrollFrame.BackgroundColor3 = Color3.fromRGB(50,50,50)
+scrollFrame.BorderSizePixel = 0
+scrollFrame.Parent = mainFrame
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0,5)
+layout.Parent = scrollFrame
+
+-- Function to get accessory names from a character
+local function getAccessoryNames(character)
+    local names = {}
+    for _, accessory in ipairs(character:GetChildren()) do
+        if accessory:IsA("Accessory") then
+            local assetId
+            if accessory:FindFirstChild("Handle") then
+                local handle = accessory.Handle
+                if handle:FindFirstChild("SpecialMesh") then
+                    local mesh = handle.SpecialMesh
+                    local id = tonumber(mesh.MeshId:match("%d+"))
+                    if id then
+                        assetId = id
+                    end
+                end
+            end
+            if assetId then
+                local success, info = pcall(function()
+                    return MarketplaceService:GetProductInfo(assetId, Enum.InfoType.Asset)
+                end)
+                if success and info then
+                    table.insert(names, info.Name.." (ID: "..assetId..")")
+                else
+                    table.insert(names, accessory.Name.." -> Unknown")
+                end
+            else
+                table.insert(names, accessory.Name.." -> Unknown")
+            end
+        end
+    end
+    return names
+end
+
+-- Clear old results
+local function clearResults()
+    for _, child in ipairs(scrollFrame:GetChildren()) do
+        if child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+end
+
+-- Function to update GUI for a given character
+local function updateGUI(character)
+    clearResults()
+    local accessories = getAccessoryNames(character)
+    for _, name in ipairs(accessories) do
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1,0,0,25)
+        label.BackgroundTransparency = 0.5
+        label.BackgroundColor3 = Color3.fromRGB(40,40,40)
+        label.TextColor3 = Color3.fromRGB(255,255,255)
+        label.Font = Enum.Font.SourceSans
+        label.TextSize = 16
+        label.Text = name
+        label.Parent = scrollFrame
+    end
+    scrollFrame.CanvasSize = UDim2.new(0,0,0,#accessories*30)
+end
+
+-- Track current target
+local currentTarget
+local function setTarget(playerName)
+    local player = Players:FindFirstChild(playerName)
+    if not player or not player.Character then
+        warn("Player not found or has no character")
+        return
+    end
+    currentTarget = player
+
+    -- Initial update
+    updateGUI(player.Character)
+
+    -- Listen for accessory added/removed
+    player.Character.ChildAdded:Connect(function(child)
+        if child:IsA("Accessory") then
+            updateGUI(player.Character)
+        end
+    end)
+    player.Character.ChildRemoved:Connect(function(child)
+        if child:IsA("Accessory") then
+            updateGUI(player.Character)
+        end
+    end)
+end
+
+-- Update when pressing Enter in textbox
+nameBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then
+        local name = nameBox.Text
+        if name ~= "" then
+            setTarget(name)
+        end
+    end
+end)
